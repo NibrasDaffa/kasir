@@ -1,0 +1,165 @@
+// ============================================
+// SEMBOX - Sistem Manajemen Inventaris Toko
+// Prisma Schema (PostgreSQL)
+// ============================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============ ENUMS ============
+
+enum UserRole {
+  ADMIN
+  KASIR
+}
+
+enum StockOutReason {
+  RUSAK
+  HILANG
+  RETUR
+  LAINNYA
+}
+
+// ============ MODELS ============
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String   // hashed dengan bcrypt
+  nama      String
+  role      UserRole @default(KASIR)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  transactions Transaction[]
+  stockIns     StockIn[]
+  stockOuts    StockOut[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  nama      String    @unique
+  deskripsi String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Supplier {
+  id        String    @id @default(cuid())
+  nama      String
+  kontak    String?
+  alamat    String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  stockIns StockIn[]
+
+  @@map("suppliers")
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  kode         String   @unique
+  nama         String
+  satuan       String   @default("pcs") // pcs, kg, liter, lusin, karton, dll
+  hargaBeli    Decimal  @db.Decimal(12, 2)
+  hargaJual    Decimal  @db.Decimal(12, 2)
+  stok         Int      @default(0)
+  stokMinimum  Int      @default(5)
+  imageUrl     String?
+  categoryId   String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  category         Category          @relation(fields: [categoryId], references: [id])
+  stockIns         StockIn[]
+  stockOuts        StockOut[]
+  transactionItems TransactionItem[]
+
+  @@map("products")
+}
+
+model StockIn {
+  id         String   @id @default(cuid())
+  kode       String   @unique
+  tanggal    DateTime @default(now())
+  jumlah     Int
+  hargaBeli  Decimal  @db.Decimal(12, 2)
+  productId  String
+  supplierId String
+  userId     String   // Admin yang input
+  catatan    String?
+  createdAt  DateTime @default(now())
+
+  // Relations
+  product  Product  @relation(fields: [productId], references: [id])
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+
+  @@map("stock_ins")
+}
+
+model StockOut {
+  id        String         @id @default(cuid())
+  kode      String         @unique
+  tanggal   DateTime       @default(now())
+  jumlah    Int
+  alasan    StockOutReason
+  catatan   String?
+  productId String
+  userId    String
+  createdAt DateTime       @default(now())
+
+  // Relations
+  product Product @relation(fields: [productId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@map("stock_outs")
+}
+
+model Transaction {
+  id        String   @id @default(cuid())
+  kode      String   @unique
+  tanggal   DateTime @default(now())
+  total     Decimal  @db.Decimal(12, 2)
+  bayar     Decimal  @db.Decimal(12, 2)
+  kembalian Decimal  @db.Decimal(12, 2)
+  userId    String   // Kasir
+  createdAt DateTime @default(now())
+
+  // Relations
+  user  User              @relation(fields: [userId], references: [id])
+  items TransactionItem[]
+
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id            String  @id @default(cuid())
+  transactionId String
+  productId     String
+  jumlah        Int
+  hargaSatuan   Decimal @db.Decimal(12, 2)
+  subtotal      Decimal @db.Decimal(12, 2)
+
+  // Relations
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id])
+
+  @@map("transaction_items")
+}
