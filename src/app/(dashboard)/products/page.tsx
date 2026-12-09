@@ -12,7 +12,8 @@ interface Product {
   hargaJual: number;
   stok: number;
   stokMinimum: number;
-  category: { nama: string };
+  categoryId: string;
+  category: { id: string; nama: string };
 }
 
 interface Category {
@@ -23,6 +24,8 @@ interface Category {
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState("");
   const [showModal, setShowModal] = useState(false);
@@ -44,17 +47,27 @@ export default function ProductsPage() {
   }, []);
 
   const fetchData = async () => {
+    setLoading(true);
+    setErrorMsg("");
     try {
       const [productsRes, categoriesRes] = await Promise.all([
         fetch("/api/products"),
         fetch("/api/categories"),
       ]);
+
+      if (!productsRes.ok || !categoriesRes.ok) {
+        throw new Error("Gagal mengambil data produk atau kategori");
+      }
+
       const productsData = await productsRes.json();
       const categoriesData = await categoriesRes.json();
       setProducts(productsData.data || []);
       setCategories(categoriesData.data || []);
     } catch (err) {
       console.error("Failed to fetch data:", err);
+      setErrorMsg("Gagal memuat data inventori dari server.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -145,7 +158,9 @@ export default function ProductsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Produk</h1>
-          <p className="text-sm text-gray-500 mt-1">Kelola data produk toko</p>
+          <p className="text-sm text-gray-500 mt-1">
+            Kelola data produk & stok inventori toko ({products.length} produk)
+          </p>
         </div>
         <button
           onClick={() => {
@@ -169,9 +184,15 @@ export default function ProductsPage() {
         </button>
       </div>
 
+      {errorMsg && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          {errorMsg}
+        </div>
+      )}
+
       {/* Search & Filter */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-        <div className="flex gap-4">
+        <div className="flex flex-col sm:flex-row gap-4">
           <div className="flex-1 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
             <input
@@ -207,24 +228,35 @@ export default function ProductsPage() {
                 <th className="px-4 py-3 text-left">Nama Produk</th>
                 <th className="px-4 py-3 text-left">Kategori</th>
                 <th className="px-4 py-3 text-center">Satuan</th>
+                <th className="px-4 py-3 text-right">Harga Beli</th>
                 <th className="px-4 py-3 text-right">Harga Jual</th>
                 <th className="px-4 py-3 text-center">Stok</th>
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filteredProducts.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
+                    Memuat data inventori...
+                  </td>
+                </tr>
+              ) : filteredProducts.length > 0 ? (
                 filteredProducts.map((product) => (
                   <tr key={product.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-mono text-gray-900">{product.kode}</td>
                     <td className="px-4 py-3 font-medium text-gray-900">{product.nama}</td>
                     <td className="px-4 py-3 text-gray-600">{product.category.nama}</td>
                     <td className="px-4 py-3 text-center text-gray-600">{product.satuan}</td>
+                    <td className="px-4 py-3 text-right text-gray-600">
+                      Rp {Number(product.hargaBeli).toLocaleString("id-ID")}
+                    </td>
                     <td className="px-4 py-3 text-right font-medium text-gray-900">
-                      Rp {product.hargaJual.toLocaleString("id-ID")}
+                      Rp {Number(product.hargaJual).toLocaleString("id-ID")}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span
+                        title={`Minimum stok: ${product.stokMinimum}`}
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                           product.stok <= product.stokMinimum
                             ? "bg-red-100 text-red-800"
@@ -254,7 +286,7 @@ export default function ProductsPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
+                  <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
                     Tidak ada produk
                   </td>
                 </tr>
@@ -266,7 +298,7 @@ export default function ProductsPage() {
 
       {/* Modal Form */}
       {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="p-6 border-b border-gray-200 flex items-center justify-between">
               <h2 className="text-xl font-bold text-gray-900">
@@ -313,6 +345,8 @@ export default function ProductsPage() {
                     <option value="pack">Pack</option>
                     <option value="botol">Botol</option>
                     <option value="karung">Karung</option>
+                    <option value="kaleng">Kaleng</option>
+                    <option value="kotak">Kotak</option>
                   </select>
                 </div>
               </div>

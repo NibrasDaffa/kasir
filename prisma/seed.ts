@@ -504,8 +504,10 @@ async function main() {
   console.log('✅ Products created:', products.length);
 
   // ============ 5. SEED STOCK IN (Contoh Transaksi) ============
-  const stockIn = await prisma.stockIn.create({
-    data: {
+  const stockIn = await prisma.stockIn.upsert({
+    where: { kode: 'SI-20261120-001' },
+    update: {},
+    create: {
       kode: 'SI-20261120-001',
       tanggal: new Date('2026-11-18'),
       jumlah: 100,
@@ -520,8 +522,10 @@ async function main() {
   console.log('✅ Stock In created:', stockIn.kode);
 
   // ============ 6. SEED TRANSACTION (Contoh Penjualan) ============
-  const transaction = await prisma.transaction.create({
-    data: {
+  const transaction = await prisma.transaction.upsert({
+    where: { kode: 'TRX-20261120-001' },
+    update: {},
+    create: {
       kode: 'TRX-20261120-001',
       tanggal: new Date('2026-11-19'),
       total: 107000,

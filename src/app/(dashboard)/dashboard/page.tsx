@@ -1,6 +1,7 @@
 import { getServerSession } from "next-auth";
-import { authOptions } from "../../api/auth/[...nextauth]/route";
+import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 import {
   Package,
   AlertTriangle,
@@ -15,41 +16,85 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  // Dummy data (nanti kita ganti dengan data real dari API)
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [
+    totalProducts,
+    lowStockCount,
+    lowStockProductsData,
+    totalTransactions,
+    todaySalesAgg,
+    topProductsGroup,
+  ] = await Promise.all([
+    prisma.product.count(),
+    prisma.product.count({
+      where: { stok: { lte: prisma.product.fields.stokMinimum } },
+    }),
+    prisma.product.findMany({
+      where: { stok: { lte: prisma.product.fields.stokMinimum } },
+      select: { id: true, nama: true, stok: true, stokMinimum: true, satuan: true },
+      orderBy: { stok: "asc" },
+      take: 10,
+    }),
+    prisma.transaction.count(),
+    prisma.transaction.aggregate({
+      where: {
+        tanggal: {
+          gte: startOfToday,
+        },
+      },
+      _sum: { total: true },
+    }),
+    prisma.transactionItem.groupBy({
+      by: ["productId"],
+      _sum: { jumlah: true },
+      orderBy: { _sum: { jumlah: "desc" } },
+      take: 5,
+    }),
+  ]);
+
+  const topProductIds = topProductsGroup.map((item) => item.productId);
+  const topProductRecords = topProductIds.length
+    ? await prisma.product.findMany({
+        where: { id: { in: topProductIds } },
+        select: { id: true, nama: true },
+      })
+    : [];
+  const productNameMap = new Map(topProductRecords.map((p) => [p.id, p.nama]));
+
+  const topProducts = topProductsGroup.map((item) => ({
+    name: productNameMap.get(item.productId) || "Unknown",
+    sold: item._sum.jumlah || 0,
+  }));
+
+  const todaySalesTotal = Number(todaySalesAgg._sum.total || 0);
+
   const stats = [
     {
       title: "Total Produk",
-      value: "5",
+      value: totalProducts.toLocaleString("id-ID"),
       icon: Package,
       color: "bg-blue-500",
     },
     {
       title: "Stok Menipis",
-      value: "1",
+      value: lowStockCount.toLocaleString("id-ID"),
       icon: AlertTriangle,
       color: "bg-red-500",
     },
     {
       title: "Penjualan Hari Ini",
-      value: "Rp 107.000",
+      value: `Rp ${todaySalesTotal.toLocaleString("id-ID")}`,
       icon: TrendingUp,
       color: "bg-green-500",
     },
     {
-      title: "Transaksi",
-      value: "1",
+      title: "Total Transaksi",
+      value: totalTransactions.toLocaleString("id-ID"),
       icon: ShoppingCart,
       color: "bg-purple-500",
     },
-  ];
-
-  const lowStockProducts = [
-    { name: "Bawang Merah 500g", stock: 3, minimum: 5, unit: "pack" },
-  ];
-
-  const topProducts = [
-    { name: "Beras Premium 5kg", sold: 1 },
-    { name: "Minyak Goreng 2L", sold: 1 },
   ];
 
   return (
@@ -107,19 +152,19 @@ export default async function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {lowStockProducts.length > 0 ? (
-                  lowStockProducts.map((item, index) => (
-                    <tr key={index} className="hover:bg-gray-50">
+                {lowStockProductsData.length > 0 ? (
+                  lowStockProductsData.map((item) => (
+                    <tr key={item.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3 font-medium text-gray-900">
-                        {item.name}
+                        {item.nama}
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                          {item.stock} {item.unit}
+                          {item.stok} {item.satuan}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-center text-gray-500">
-                        {item.minimum} {item.unit}
+                        {item.stokMinimum} {item.satuan}
                       </td>
                     </tr>
                   ))
